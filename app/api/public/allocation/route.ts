@@ -153,8 +153,13 @@ export async function POST(req: Request) {
       event = 'request';
     } else {
       await verifyPin(t.id, String(b.pin ?? ''), who);
-      const before = (await listSubmissions(a)).some((x) => x.teacher_id === t.id);
-      event = before ? 'edit' : 'submit';
+      const mineSubs = (await listSubmissions(a)).filter((x) => x.teacher_id === t.id);
+      event = mineSubs.length ? 'edit' : 'submit';
+      // Once the department has confirmed a set, a later change also waits for their confirmation.
+      if (mineSubs.some((x) => x.status === 'accepted')) {
+        status = 'pending';
+        event = 'edit_after_confirm';
+      }
     }
 
     const subId = crypto.randomUUID();
@@ -176,7 +181,7 @@ export async function POST(req: Request) {
     await insertChoices(t.id, a, items, subId, who.device);
     const names = items.map((x: { courseId: number }) => courses.find((c) => c.id === x.courseId)?.name).join(' > ');
     await logEvent(t.id, event, `${items.length} choices: ${names}${kind === 'request' ? ` · reason: ${clean(b.request?.reason) || '–'}` : ''}`, who);
-    return ok({ ok: true, saved: items.length, kind, sendsLeft: Math.max(a.maxSubmissions - sends - 1, 0) });
+    return ok({ ok: true, saved: items.length, kind: status === 'pending' ? 'request' : kind, sendsLeft: Math.max(a.maxSubmissions - sends - 1, 0) });
   } catch (e) {
     return fail(e);
   }

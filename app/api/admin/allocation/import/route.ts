@@ -129,6 +129,13 @@ export async function POST(req: Request) {
             return v.length ? Math.round(v.reduce((a, b) => a + b, 0) * 100) / 100 : null;
           };
           const status = statusFromText(s.statusText);
+          // A teacher from another department who teaches one of this department's courses: only record the
+          // courses as taught before; their status and loads belong to their own department's sheet.
+          if (prof.department && sheetDept && prof.department !== sheetDept) {
+            await saveProfile(t.id, { ...prof, past_courses: [...past].join('\n') });
+            teachersTouched++;
+            continue;
+          }
           await saveProfile(t.id, {
             ...prof,
             past_courses: [...past].join('\n'),

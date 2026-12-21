@@ -10,6 +10,7 @@ const EVENT_LABEL: Record<string, string> = {
   first_pin: 'First send · PIN created',
   submit: 'Sent with PIN',
   edit: 'Changed with PIN',
+  edit_after_confirm: 'Changed with PIN after you confirmed — waiting',
   request: 'Sent WITHOUT PIN (request)',
   pin_fail: 'Wrong PIN',
   blocked: 'Blocked',

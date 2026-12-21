@@ -144,7 +144,8 @@ export async function GET() {
         const sheetTotal = guest ? Math.round(als.reduce((x, y) => x + y.load, 0) * 100) / 100 : t.total;
         ws.getCell(`U${first}`).value = { formula: `SUM(T${first}:T${last})${added ? `+${added}` : ''}`, result: sheetTotal };
         if (vText(t.teacher.status)) ws.getCell(`V${first}`).value = t.teacher.status;
-        else if (guest) ws.getCell(`V${first}`).value = `See ${t.teacher.department} sheet`;
+        // A teacher from another department: the offering sheets write "Requested" here (their load is on their own sheet).
+        else if (guest) ws.getCell(`V${first}`).value = 'Requested';
         else ws.getCell(`V${first}`).value = { formula: `U${first}-${t.std}`, result: Math.round(t.overload * 100) / 100 };
         const remark = [t.teacher.notes, t.teacher.research ? `incl. research ${t.teacher.research} h` : ''].filter(Boolean).join(' · ');
         if (remark) ws.getCell(`W${first}`).value = remark;
