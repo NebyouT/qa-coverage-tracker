@@ -12,6 +12,40 @@ bands as `QA_Course_Coverage_Report.xlsx`, and exports it back to Excel.
 
 No login for teachers or students. Every submission is kept, and the admin decides what counts.
 
+## Course allocation (`/course-selection` + Admin → Course allocation)
+
+Teachers choose the courses they want to teach; the department allocates them with the loads of the course offering sheet.
+
+**Teacher page** `/course-selection`: find your name (or add it) → confirm degree, years of experience,
+specialization and courses taught before → rank the courses on offer: **1st, 2nd, 3rd** (more can be added), per course
+"Lecture + lab / Lecture only / Lab only", with a live estimate of the weekly load. Sending again saves a new set; the
+newest one counts. Once the admin publishes results, the teacher sees the courses given to them.
+
+**Admin → Course allocation** (switch at the top of /admin):
+
+| Tab | What it shows |
+|---|---|
+| Overview | teachers who responded, courses nobody chose, clashes (several 1st choices), allocated count, teachers over load; courses per department → year → curriculum semester, and each department's load vs. what its teachers can give |
+| By course | per course: everyone who chose it with their choice number, degree, experience, taught-before, load now → after, and a fit score; allocate with one click (or anyone else) |
+| By teacher | per teacher: profile, ranked choices, allocated courses, course load, lab hours, other loads, total and over load |
+| Matrix | teachers × courses with the choice number in each cell; click a cell to allocate or remove |
+| Course list | the courses of the round with their weight (load) |
+| Import & export | teacher list, courses (course offering or template), past offerings as teaching history; blank templates; allocation export |
+| Settings | allocation round, deadline, standard load (12), allowed overload, lab/tutorial factors (0.67), choices asked, on/off switches for QA and allocation |
+
+**Load rules** (from the department's course offering sheet, verified against it):
+course load = lecture h × lecture sections + 0.67 × (lab h × lab sections + tutorial h × tutorial sections);
+teacher total = course loads + Research + Position + HDP + Batch advisor + Project advisor + QA committee;
+over load = total − 12. (Abrahim A.: 6.69 + 6.02 + 3 + 1.34 = 17.05, over load 5.05 — same as the sheet.)
+
+**Auto-allocate** makes draft suggestions you can untick: courses with the fewest candidates first; each goes to the
+best fit among those who chose it (1st/2nd/3rd choice = 40/28/18 points, taught before +15, degree, experience, load
+room) without passing the standard load + allowed overload; teachers on study leave are skipped. **Finalize** marks
+the allocation final and makes each course's teachers in QA reporting match it.
+
+**Export** gives the allocation in the course offering layout (one sheet per department, with Sum / Total Load /
+Over Load formulas) plus Load Summary, Course Choices and Not Allocated sheets.
+
 ## How the data flows
 
 1. **Admin sets up once per semester**

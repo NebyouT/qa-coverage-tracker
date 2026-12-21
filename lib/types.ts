@@ -17,6 +17,9 @@ export type Question = {
 export type Answers = Record<string, 'yes' | 'no'>;
 
 export type Settings = {
+  /** Which parts of the system are switched on */
+  modules: { qa: boolean; allocation: boolean };
+  allocation: AllocationSettings;
   /** Yes/no questions asked for every course (same for teachers and students) */
   questions: Question[];
   schoolName: string;
@@ -44,6 +47,78 @@ export type Settings = {
 
 /** source: 'admin' | 'import' | 'teacher' (the teacher added their own name; not approved yet) */
 export type Teacher = { id: number; name: string; department: string; active: boolean; source: string };
+
+/** Teacher with the profile used for course allocation. */
+export type TeacherProfile = Teacher & {
+  /** BSc | MSc | PhD | Other */
+  degree: string;
+  experience: number | null;
+  /** Field of study / educational background */
+  specialization: string;
+  /** Active | Part-time | Study leave | Contract */
+  status: string;
+  /** Course titles taught before, one per line */
+  past_courses: string;
+  /** Non-teaching loads, as in the course offering sheet (hours) */
+  research: number;
+  position_load: number;
+  hdp: number;
+  batch_advisor: number;
+  project_advisor: number;
+  qa_committee: number;
+  /** Personal maximum load; empty = standard load + allowed overload */
+  max_load: number | null;
+  notes: string;
+};
+
+/** lecture + lab + tutorial, or only one part */
+export type CoursePart = 'all' | 'lecture' | 'lab';
+
+export type CourseChoice = {
+  id: number;
+  created_at: string;
+  submission: string;
+  teacher_id: number;
+  course_id: number;
+  priority: number;
+  part: CoursePart;
+  academic_year: string;
+  semester: string;
+  note: string;
+};
+
+export type Allocation = {
+  id: number;
+  created_at: string;
+  course_id: number;
+  teacher_id: number;
+  part: CoursePart;
+  /** draft | final */
+  status: string;
+  /** manual | auto */
+  source: string;
+};
+
+export type AllocationSettings = {
+  academicYear: string;
+  semester: string;
+  /** Teachers can send course choices */
+  open: boolean;
+  /** Teachers can see the courses given to them */
+  published: boolean;
+  deadline: string;
+  /** Standard load per teacher (hours), 12 in the offering sheet */
+  standardLoad: number;
+  /** Extra hours allowed above the standard load when allocating automatically */
+  maxOverload: number;
+  /** Weight of one lab hour and one tutorial hour compared with a lecture hour (0.67 in the offering sheet) */
+  labFactor: number;
+  tutFactor: number;
+  /** Number of ranked choices asked for (more can be added) */
+  minChoices: number;
+  /** Most courses one teacher gets from automatic allocation (0 = no limit) */
+  maxCoursesPerTeacher: number;
+};
 
 export type Course = {
   id: number;

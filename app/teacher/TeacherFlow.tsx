@@ -227,7 +227,7 @@ export default function TeacherFlow() {
   if (error && !boot) return <Shell><ErrorBox error={error} onRetry={loadBoot} /></Shell>;
   if (!boot) return <Shell><Loading /></Shell>;
   const s = boot.settings;
-  if (!s.teachersOpen) {
+  if (!s.teachersOpen || s.modules?.qa === false) {
     return (
       <Shell period={periodLabel(s.period)}>
         <div className="alert info">Teacher reporting is closed at the moment. Please check back when the QA team opens it.</div>

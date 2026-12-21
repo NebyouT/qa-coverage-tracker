@@ -27,7 +27,7 @@ export async function POST(req: Request) {
       device?: string;
     }>(req);
     const s = await getSettings();
-    if (!s.studentsOpen) bad('Student reporting is closed right now.');
+    if (!s.studentsOpen || !s.modules.qa) bad('Student reporting is closed right now.');
 
     const semester = clean(body.semester);
     if (!s.semesters.includes(semester)) bad('Please choose the semester.');

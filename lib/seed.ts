@@ -1,4 +1,4 @@
-import { courseKey, nameKey } from './normalize';
+import { courseKey, nameKey, similarTitle } from './normalize';
 
 /**
  * Built-in course list for 2019 E.C. Semester I, so the teacher and student pages are never empty.
@@ -76,14 +76,6 @@ export const SEED_COURSES: SeedCourse[] = [
 
 type Q = (text: string, params?: unknown[]) => Promise<Record<string, any>[]>;
 
-/** Same title, allowing a few stray letters at the end (e.g. "…ArchitectureOA" in the offering file). */
-function similarTitle(a: string, b: string) {
-  const x = courseKey('', a);
-  const y = courseKey('', b);
-  if (x === y) return true;
-  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
-  return short.length >= 12 && long.startsWith(short) && long.length - short.length <= 3;
-}
 
 /** Adds the built-in lecturers and courses that are missing. Returns how many were added. */
 export async function seedCourses(q: Q, weeks = 16): Promise<{ courses: number; teachers: number }> {

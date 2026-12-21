@@ -1,4 +1,4 @@
-import type { Question, Settings } from './types';
+import type { AllocationSettings, Question, Settings } from './types';
 
 /** Defaults copied from the Settings sheet of QA_Course_Coverage_Report.xlsx. All editable in Admin → Settings. */
 export const DEFAULT_QUESTIONS: Question[] = [
@@ -11,7 +11,23 @@ export const DEFAULT_QUESTIONS: Question[] = [
 /** Old quick-note chips that are now proper yes/no questions; hidden if still in saved settings. */
 export const RETIRED_TAGS = ['quiz given', 'assignment given', 'mid-exam done', 'lab not started'];
 
+export const DEFAULT_ALLOCATION: AllocationSettings = {
+  academicYear: '2019 E.C.',
+  semester: 'Semester I',
+  open: true,
+  published: false,
+  deadline: '',
+  standardLoad: 12,
+  maxOverload: 6,
+  labFactor: 0.67,
+  tutFactor: 0.67,
+  minChoices: 3,
+  maxCoursesPerTeacher: 0,
+};
+
 export const DEFAULT_SETTINGS: Settings = {
+  modules: { qa: true, allocation: true },
+  allocation: DEFAULT_ALLOCATION,
   questions: DEFAULT_QUESTIONS,
   schoolName: 'School of Computing',
   departments: [
@@ -53,6 +69,8 @@ export function mergeSettings(stored: Partial<Settings> | null | undefined): Set
   const s = { ...DEFAULT_SETTINGS, ...(stored ?? {}) } as Settings;
   s.period = { ...DEFAULT_SETTINGS.period, ...(stored?.period ?? {}) };
   if (!Array.isArray(s.questions)) s.questions = DEFAULT_QUESTIONS;
+  s.modules = { ...DEFAULT_SETTINGS.modules, ...(stored?.modules ?? {}) };
+  s.allocation = { ...DEFAULT_ALLOCATION, ...(stored?.allocation ?? {}) };
   s.tags = (s.tags ?? []).filter((t) => !RETIRED_TAGS.includes(t.trim().toLowerCase()));
   return s;
 }

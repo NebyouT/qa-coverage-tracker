@@ -14,6 +14,8 @@ import Teachers from './tabs/Teachers';
 import Courses from './tabs/Courses';
 import SettingsTab from './tabs/SettingsTab';
 import Duplicates from './tabs/Duplicates';
+import AllocationApp from './allocation/AllocationApp';
+import { store } from '@/lib/client';
 import ExportTab from './tabs/ExportTab';
 
 const TABS: { id: TabId; label: string }[] = [
@@ -30,7 +32,7 @@ const TABS: { id: TabId; label: string }[] = [
 
 const pkey = (p: Period) => `${p.academicYear}|${p.semester}|${p.reportType}`;
 
-export default function AdminApp() {
+function QaAdmin({ moduleSwitch }: { moduleSwitch: React.ReactNode }) {
   const [data, setData] = useState<AdminData | null>(null);
   const [view, setView] = useState<Period | null>(null);
   const [error, setError] = useState('');
@@ -131,6 +133,7 @@ export default function AdminApp() {
             </span>
           </div>
           <div className="row">
+            {moduleSwitch}
             <select
               className="select sm"
               style={{ width: 'auto' }}
@@ -199,5 +202,52 @@ export default function AdminApp() {
         )}
       </main>
     </AdminCtx.Provider>
+  );
+}
+
+type Module = 'qa' | 'allocation';
+
+/** Admin home: QA coverage reporting and course allocation share the login; the switch is remembered on this device. */
+export default function AdminApp() {
+  const [mod, setMod] = useState<Module>('qa');
+  useEffect(() => setMod(store.get<Module>('qa.adminModule', 'qa')), []);
+  const choose = (m: Module) => {
+    store.set('qa.adminModule', m);
+    setMod(m);
+    window.scrollTo({ top: 0 });
+  };
+  const moduleSwitch = (
+    <div className="seg" role="tablist" aria-label="Part of the system">
+      <button className={mod === 'qa' ? 'on' : ''} onClick={() => choose('qa')}>
+        QA coverage
+      </button>
+      <button className={mod === 'allocation' ? 'on' : ''} onClick={() => choose('allocation')}>
+        Course allocation
+      </button>
+    </div>
+  );
+  if (mod === 'qa') return <QaAdmin moduleSwitch={moduleSwitch} />;
+  return (
+    <main className="wrap-wide">
+      <div className="topbar">
+        <div className="brand">
+          <span className="logo">QA</span>
+          <span>Course allocation · admin</span>
+        </div>
+        <div className="row">
+          {moduleSwitch}
+          <button
+            className="btn sm"
+            onClick={async () => {
+              await api('/api/admin/login', undefined, 'DELETE');
+              window.location.reload();
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
+      <AllocationApp />
+    </main>
   );
 }

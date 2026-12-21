@@ -119,7 +119,7 @@ export default function StudentFlow() {
 
   if (error && !boot) return <Shell><ErrorBox error={error} onRetry={load} /></Shell>;
   if (!boot || !s) return <Shell><Loading /></Shell>;
-  if (!s.studentsOpen) {
+  if (!s.studentsOpen || s.modules?.qa === false) {
     return (
       <Shell period={periodLabel(s.period)}>
         <div className="alert info">Student reporting is closed at the moment.</div>

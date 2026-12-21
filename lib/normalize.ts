@@ -13,6 +13,15 @@ export const courseKey = (code: unknown, name: unknown): string => {
   return c ? c : `N:${String(name ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')}`;
 };
 
+/** Same course title, allowing a few stray letters at the end (e.g. "…ArchitectureOA" in the offering file). */
+export function similarTitle(a: string, b: string) {
+  const x = courseKey('', a);
+  const y = courseKey('', b);
+  if (x === y) return true;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  return short.length >= 12 && long.startsWith(short) && long.length - short.length <= 3;
+}
+
 /** "IE [Sec 1]" -> { dept: "IE", section: "Sec 1" };  "SE" -> { dept: "SE", section: "" } */
 export function splitClass(v: unknown): { dept: string; section: string } {
   const raw = clean(v);

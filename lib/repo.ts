@@ -1,7 +1,7 @@
 import 'server-only';
 import { query } from './db';
 import { mergeSettings } from './defaults';
-import { courseKey, nameKey } from './normalize';
+import { courseKey, nameKey, similarTitle } from './normalize';
 import type { Course, Period, Settings, StudentReport, Teacher, TeacherReport } from './types';
 
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v ?? ''));
@@ -124,7 +124,9 @@ export async function findCourse(c: {
     [c.academic_year, c.semester, c.department],
   );
   const key = courseKey(c.code, c.name);
-  let same = rows.map(mapCourse).filter((x) => courseKey(x.code, x.name) === key || (x.code && courseKey(x.code, '') === key));
+  let same = rows
+    .map(mapCourse)
+    .filter((x) => courseKey(x.code, x.name) === key || (x.code && courseKey(x.code, '') === key) || (!c.code && c.name && similarTitle(x.name, c.name)));
   if (c.student_dept !== undefined) {
     same = same.filter((x) => (x.student_dept || x.department) === (c.student_dept || c.department) && (x.section ?? '') === (c.section ?? ''));
   }

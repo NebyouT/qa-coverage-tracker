@@ -86,7 +86,7 @@ export async function POST(req: Request) {
     }
 
     if (body.action !== 'submit') bad('Unknown action');
-    if (!s.teachersOpen) bad('Teacher reporting is closed right now.');
+    if (!s.teachersOpen || !s.modules.qa) bad('Teacher reporting is closed right now.');
     const items = Array.isArray(body.items) ? body.items.slice(0, 15) : [];
     if (!items.length) bad('Nothing to submit');
     const device = clean(body.device).slice(0, 64);

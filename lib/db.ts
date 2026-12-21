@@ -122,6 +122,47 @@ const MIGRATIONS: Step[][] = [
   ],
   // v4: the lab section a student belongs to
   [`alter table student_reports add column if not exists lab_section int`],
+  // v5: course allocation — teacher profiles, ranked course choices, allocations
+  [
+    `alter table teachers
+       add column if not exists degree text not null default '',
+       add column if not exists experience int,
+       add column if not exists specialization text not null default '',
+       add column if not exists status text not null default 'Active',
+       add column if not exists past_courses text not null default '',
+       add column if not exists research double precision not null default 0,
+       add column if not exists position_load double precision not null default 0,
+       add column if not exists hdp double precision not null default 0,
+       add column if not exists batch_advisor double precision not null default 0,
+       add column if not exists project_advisor double precision not null default 0,
+       add column if not exists qa_committee double precision not null default 0,
+       add column if not exists max_load double precision,
+       add column if not exists notes text not null default ''`,
+    `create table if not exists course_choices (
+       id serial primary key,
+       created_at timestamptz not null default now(),
+       submission text not null default '',
+       teacher_id int not null references teachers(id) on delete cascade,
+       course_id int not null references courses(id) on delete cascade,
+       priority int not null,
+       part text not null default 'all',
+       academic_year text not null,
+       semester text not null,
+       note text not null default '',
+       device text not null default ''
+     )`,
+    `create index if not exists course_choices_round on course_choices (academic_year, semester)`,
+    `create table if not exists allocations (
+       id serial primary key,
+       created_at timestamptz not null default now(),
+       course_id int not null references courses(id) on delete cascade,
+       teacher_id int not null references teachers(id) on delete cascade,
+       part text not null default 'all',
+       status text not null default 'draft',
+       source text not null default 'manual',
+       unique (course_id, teacher_id, part)
+     )`,
+  ],
 ];
 
 const g = globalThis as unknown as { __qaDb?: Promise<QueryFn> };
