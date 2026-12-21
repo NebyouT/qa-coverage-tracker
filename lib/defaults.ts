@@ -23,12 +23,16 @@ export const DEFAULT_ALLOCATION: AllocationSettings = {
   tutFactor: 0.67,
   minChoices: 3,
   maxCoursesPerTeacher: 0,
+  maxSubmissions: 3,
+  telegramLink: '',
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  modules: { qa: true, allocation: true },
+  // QA reporting is off while courses are being allocated; switch it on in Admin → Course allocation → Settings.
+  modules: { qa: false, allocation: true },
   allocation: DEFAULT_ALLOCATION,
   questions: DEFAULT_QUESTIONS,
+  institution: 'Dire Dawa University Institute of Technology',
   schoolName: 'School of Computing',
   departments: [
     { code: 'IT', name: 'Information Technology' },

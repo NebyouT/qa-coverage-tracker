@@ -24,11 +24,25 @@ export function similarTitle(a: string, b: string) {
 
 /** "IE [Sec 1]" -> { dept: "IE", section: "Sec 1" };  "SE" -> { dept: "SE", section: "" } */
 export function splitClass(v: unknown): { dept: string; section: string } {
+  // "IE [Sec 1]" → IE, Sec 1 · "Statistics (Section-2)" → Statistics, Sec 2 · "MSC(CS)" and "Property Valuation" stay whole.
   const raw = clean(v);
-  const m = raw.match(/^([A-Za-z]+)\s*[\[(]?\s*(sec(?:tion)?\.?\s*\w+)?\s*[\])]?/i);
-  if (!m) return { dept: raw.toUpperCase(), section: '' };
-  const sec = m[2] ? m[2].replace(/^sec(?:tion)?\.?\s*/i, 'Sec ') : '';
-  return { dept: m[1].toUpperCase(), section: sec };
+  if (!raw) return { dept: '', section: '' };
+  const secRe = /sec(?:tion)?\s*[-.:#]?\s*(\w+)/i;
+  let name = raw;
+  let section = '';
+  const br = raw.match(/^(.*?)\s*[\[(]([^\])]*)[\])]\s*$/);
+  if (br && secRe.test(br[2])) {
+    name = br[1];
+    section = `Sec ${br[2].match(secRe)![1]}`;
+  } else {
+    const m = raw.match(/^(.*?)[\s,\-]+sec(?:tion)?\s*[-.:#]?\s*(\w+)$/i);
+    if (m) {
+      name = m[1];
+      section = `Sec ${m[2]}`;
+    }
+  }
+  name = name.trim();
+  return { dept: /^[A-Za-z]{1,5}$/.test(name) ? name.toUpperCase() : name, section };
 }
 
 /** Departments students can pick: QA team departments plus every class that takes a course (e.g. IE). */

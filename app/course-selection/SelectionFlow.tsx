@@ -18,24 +18,32 @@ type Pick = { courseId: number; part: CoursePart };
 
 const DEGREES = ['BSc', 'MSc', 'PhD'];
 
+type Mode = 'first' | 'pin' | 'request';
+type State = { pinSet: boolean; sends: number; maxSends: number; profile: Profile; allocated: Allocation[] };
+const REASONS = ['I forgot my PIN', 'Someone else sent choices with my name', 'Other'];
+
 export default function SelectionFlow() {
   const [boot, setBoot] = useState<Boot | null>(null);
   const [error, setError] = useState('');
   const [teacher, setTeacher] = useState<PublicTeacher | null>(null);
-  const [step, setStep] = useState<'name' | 'profile' | 'choose' | 'done'>('name');
+  const [state, setState] = useState<State | null>(null);
+  const [step, setStep] = useState<'name' | 'pin' | 'request' | 'profile' | 'choose' | 'done' | 'blocked'>('name');
+  const [mode, setMode] = useState<Mode>('first');
+  const [pin, setPin] = useState('');
+  const [request, setRequest] = useState({ reason: REASONS[0], contact: '' });
   const [profile, setProfile] = useState<Profile>({ degree: '', experience: null, specialization: '', past_courses: '' });
   const [picks, setPicks] = useState<Pick[]>([]);
-  const [allocated, setAllocated] = useState<Allocation[]>([]);
-  const [sentBefore, setSentBefore] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [creatingPin, setCreatingPin] = useState(false);
+  const [result, setResult] = useState<{ kind: string; sendsLeft: number } | null>(null);
 
   const load = useCallback(async () => {
     setError('');
     try {
       const b = await api<Boot>('/api/public/allocation');
       setBoot(b);
-      const saved = store.get<number | null>('qa.allocTeacher', null) ?? store.get<number | null>('qa.teacher', null);
+      const saved = store.get<number | null>('qa.allocTeacher', null);
       const t = saved ? b.teachers.find((x) => x.id === saved) : undefined;
       if (t) setTeacher(t);
     } catch (e) {
@@ -46,14 +54,20 @@ export default function SelectionFlow() {
     load();
   }, [load]);
 
-  const loadMine = useCallback(async (t: PublicTeacher) => {
+  const loadState = useCallback(async (t: PublicTeacher) => {
     try {
-      const r = await api<{ profile: Profile; choices: CourseChoice[]; allocated: Allocation[] }>(`/api/public/allocation?teacherId=${t.id}`);
+      const r = await api<State>(`/api/public/allocation?teacherId=${t.id}`);
+      setState(r);
       setProfile(r.profile);
-      setPicks(r.choices.map((c) => ({ courseId: c.course_id, part: c.part })));
-      setSentBefore(r.choices.length ? r.choices[0].created_at : null);
-      setAllocated(r.allocated);
-      setStep('profile');
+      setPicks([]);
+      setPin('');
+      setSubmitError('');
+      if (r.sends >= r.maxSends) setStep('blocked');
+      else if (r.pinSet) setStep('pin');
+      else {
+        setMode('first');
+        setStep('profile');
+      }
     } catch (e) {
       setError((e as Error).message);
       store.set('qa.allocTeacher', null);
@@ -62,8 +76,8 @@ export default function SelectionFlow() {
     }
   }, []);
   useEffect(() => {
-    if (teacher) loadMine(teacher);
-  }, [teacher, loadMine]);
+    if (teacher) loadState(teacher);
+  }, [teacher, loadState]);
 
   if (error && !boot) return <Shell><ErrorBox error={error} onRetry={load} /></Shell>;
   if (!boot) return <Shell><Loading /></Shell>;
@@ -71,8 +85,14 @@ export default function SelectionFlow() {
   const round = s.round;
   const roundLabel = `${round.academicYear} · ${round.semester}`;
   if (!s.enabled) return <Shell><div className="alert info">Course selection is switched off.</div></Shell>;
-
   const courseById = new Map(boot.courses.map((c) => [c.id, c]));
+  const telegram = round.telegramLink ? (
+    <a href={round.telegramLink} target="_blank" rel="noreferrer">
+      the department&apos;s Telegram group
+    </a>
+  ) : (
+    <>the department&apos;s Telegram group</>
+  );
 
   if (!teacher) {
     return (
@@ -101,6 +121,7 @@ export default function SelectionFlow() {
             onClick={() => {
               store.set('qa.allocTeacher', null);
               setTeacher(null);
+              setState(null);
               setStep('name');
             }}
           >
@@ -113,10 +134,10 @@ export default function SelectionFlow() {
   );
 
   const given =
-    round.published && allocated.length ? (
+    round.published && state?.allocated.length ? (
       <div className="card stack">
         <h2>Courses given to you</h2>
-        {allocated.map((a) => {
+        {state.allocated.map((a) => {
           const c = courseById.get(a.course_id);
           return c ? (
             <div key={a.id} className="between">
@@ -134,23 +155,144 @@ export default function SelectionFlow() {
       </div>
     ) : null;
 
+  if (!state) return <Shell round={roundLabel}>{header}<Loading /></Shell>;
+
   if (!round.open) {
     return (
       <Shell round={roundLabel}>
         {header}
         {given}
-        <div className="alert info">Course selection is closed. {picks.length ? `You sent ${picks.length} choice(s).` : ''}</div>
+        <div className="alert info">Course selection is closed. Contact the department if you need a change.</div>
       </Shell>
     );
   }
 
+  // ---------- too many sends ----------
+  if (step === 'blocked') {
+    return (
+      <Shell round={roundLabel}>
+        {header}
+        {given}
+        <div className="card stack" style={{ padding: 24 }}>
+          <h1>Choices can&apos;t be changed here</h1>
+          <p>
+            This name has already been sent <b>{state.sends}</b> times — the most allowed is {state.maxSends}. To change your courses, or if someone
+            else sent choices with your name, please write in {telegram} or tell the department head. They will call you and fix it.
+          </p>
+        </div>
+      </Shell>
+    );
+  }
+
+  // ---------- PIN ----------
+  if (step === 'pin') {
+    return (
+      <Shell round={roundLabel}>
+        {header}
+        {given}
+        <div className="card stack" style={{ padding: 24 }}>
+          <h1>Enter your PIN</h1>
+          <p className="muted">Your choices are protected with the 4-digit PIN you created. Enter it to see or change them.</p>
+          <PinInput value={pin} onChange={setPin} autoFocus />
+          {submitError && <div className="alert error small">{submitError}</div>}
+          <button
+            className="btn primary lg block"
+            disabled={pin.length !== 4 || busy}
+            onClick={async () => {
+              setBusy(true);
+              setSubmitError('');
+              try {
+                const r = await api<{ choices: CourseChoice[] }>('/api/public/allocation', { action: 'unlock', teacherId: teacher.id, pin, device: deviceId() });
+                setPicks(r.choices.map((c) => ({ courseId: c.course_id, part: c.part })));
+                setMode('pin');
+                setStep('profile');
+              } catch (e) {
+                setSubmitError((e as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? 'Checking…' : 'Open my choices'}
+          </button>
+          <button className="link-btn" onClick={() => setStep('request')}>
+            I forgot my PIN / someone else used my name
+          </button>
+        </div>
+      </Shell>
+    );
+  }
+
+  // ---------- request without PIN ----------
+  if (step === 'request') {
+    const left = state.maxSends - state.sends;
+    return (
+      <Shell round={roundLabel}>
+        {header}
+        <div className="card stack" style={{ padding: 20 }}>
+          <h1>Send a new choice without your PIN</h1>
+          <p className="small">
+            You can send your choices again. They will <b>not</b> replace the choices already saved for this name until the department confirms them.
+            The department will <b>call you</b> to confirm which choices are yours. You can also tell the department head or write in {telegram}.
+          </p>
+          <p className="small muted">
+            The PIN on this name stays the same. This name can be sent {left} more time{left === 1 ? '' : 's'}.
+          </p>
+          <div className="field">
+            <span className="label">Why?</span>
+            <ChoiceChips options={REASONS.map((r) => ({ value: r, label: r }))} value={request.reason} onChange={(v) => setRequest({ ...request, reason: v })} />
+          </div>
+          <label className="field">
+            <span className="label">Phone number to call you (optional)</span>
+            <input
+              className="input"
+              inputMode="tel"
+              value={request.contact}
+              placeholder="09…"
+              onChange={(e) => setRequest({ ...request, contact: e.target.value })}
+            />
+          </label>
+          <div className="row">
+            <button className="btn" onClick={() => setStep('pin')}>
+              Back
+            </button>
+            <button
+              className="btn primary grow"
+              onClick={() => {
+                setMode('request');
+                setPicks([]);
+                setStep('choose');
+              }}
+            >
+              Continue to course choices
+            </button>
+          </div>
+        </div>
+      </Shell>
+    );
+  }
+
+  // ---------- done ----------
   if (step === 'done') {
     return (
       <Shell round={roundLabel}>
         <div className="card stack" style={{ textAlign: 'center', padding: 28 }}>
           <div className="done-icon">✓</div>
-          <h1>Choices sent</h1>
-          <p className="muted">The department will allocate courses and you will see the result here.</p>
+          {result?.kind === 'request' ? (
+            <>
+              <h1>Sent for confirmation</h1>
+              <p className="muted">
+                The department will call you to confirm which choices are yours before they count. You can also tell the department head or write in{' '}
+                {telegram}.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1>Choices saved</h1>
+              <p className="muted">Keep your PIN — you need it to change your choices. The department will allocate courses and you will see the result here.</p>
+            </>
+          )}
+          {result && <p className="small muted">This name can be sent {result.sendsLeft} more time{result.sendsLeft === 1 ? '' : 's'}.</p>}
         </div>
         <div className="stack">
           {picks.map((p, i) => (
@@ -162,14 +304,15 @@ export default function SelectionFlow() {
             </div>
           ))}
         </div>
-        <button className="btn block" onClick={() => setStep('choose')}>
-          Change my choices
+        <button className="btn block" onClick={() => loadState(teacher)}>
+          Back
         </button>
       </Shell>
     );
   }
 
-  if (step === 'profile' || step === 'name') {
+  // ---------- profile ----------
+  if (step === 'profile') {
     return (
       <Shell round={roundLabel}>
         {header}
@@ -205,14 +348,24 @@ export default function SelectionFlow() {
   // ---------- choose ----------
   const need = Math.min(round.minChoices, boot.courses.length);
   const totalLoad = picks.reduce((n, p) => n + (courseById.get(p.courseId) ? courseLoad(courseById.get(p.courseId)!, p.part, round).load : 0), 0);
+  const left = state.maxSends - state.sends;
 
-  async function submit() {
+  async function send(newPin?: string) {
     if (!teacher) return;
     setBusy(true);
     setSubmitError('');
     try {
-      await api('/api/public/allocation', { action: 'submit', teacherId: teacher.id, profile, choices: picks, device: deviceId() });
-      setSentBefore(new Date().toISOString());
+      const body: Record<string, unknown> = { action: 'submit', teacherId: teacher.id, choices: picks, device: deviceId() };
+      if (mode === 'first') {
+        body.newPin = newPin;
+        body.profile = profile;
+      } else if (mode === 'pin') {
+        body.pin = pin;
+        body.profile = profile;
+      } else body.request = request;
+      const r = await api<{ kind: string; sendsLeft: number }>('/api/public/allocation', body);
+      setResult(r);
+      setCreatingPin(false);
       setStep('done');
       window.scrollTo({ top: 0 });
     } catch (e) {
@@ -225,20 +378,8 @@ export default function SelectionFlow() {
   return (
     <Shell round={roundLabel}>
       {header}
-      {given}
-      {sentBefore && (
-        <div className="alert info small">
-          You sent choices on {new Date(sentBefore).toLocaleDateString('en-GB')}. Sending again saves a new set; the department sees the newest one.
-        </div>
-      )}
-      <ChoiceList
-        picks={picks}
-        need={need}
-        courseById={courseById}
-        round={round}
-        onChange={setPicks}
-        totalLoad={totalLoad}
-      />
+      {mode === 'request' && <div className="alert warn small">Sending without your PIN: the department will call you to confirm before these choices count.</div>}
+      <ChoiceList picks={picks} need={need} courseById={courseById} round={round} onChange={setPicks} totalLoad={totalLoad} />
       <CoursePicker
         courses={boot.courses}
         teacherDept={teacher.department}
@@ -247,18 +388,82 @@ export default function SelectionFlow() {
         round={round}
         onAdd={(c) => setPicks([...picks, { courseId: c.id, part: 'all' }])}
       />
-      {submitError && <div className="alert error">{submitError}</div>}
+      {submitError && !creatingPin && <div className="alert error">{submitError}</div>}
       <div className="sticky-bar">
         <div className="inner">
           <div className="grow small muted">
-            {picks.length < need ? `Choose ${need - picks.length} more` : `${picks.length} choice${picks.length > 1 ? 's' : ''} · about ${totalLoad.toFixed(1)} h/week`}
+            {picks.length < need ? `Choose ${need - picks.length} more` : `${picks.length} choices · ≈ ${totalLoad.toFixed(1)} h`}
+            <div className="tiny">
+              {left} send{left === 1 ? '' : 's'} left for this name
+            </div>
           </div>
-          <button className="btn primary lg" disabled={picks.length < Math.max(need, 1) || busy} onClick={submit}>
+          <button
+            className="btn primary lg"
+            disabled={picks.length < Math.max(need, 1) || busy}
+            onClick={() => (mode === 'first' ? setCreatingPin(true) : send())}
+          >
             {busy ? 'Sending…' : 'Send choices'}
           </button>
         </div>
       </div>
+      <CreatePin open={creatingPin} busy={busy} error={submitError} onCancel={() => setCreatingPin(false)} onDone={(p) => send(p)} />
     </Shell>
+  );
+}
+
+function PinInput({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+  return (
+    <input
+      className="input"
+      type="password"
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      pattern="[0-9]*"
+      maxLength={4}
+      autoFocus={autoFocus}
+      value={value}
+      placeholder="••••"
+      onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 4))}
+      style={{ fontSize: '2rem', letterSpacing: '0.6em', textAlign: 'center', minHeight: 64 }}
+      aria-label="4-digit PIN"
+    />
+  );
+}
+
+function CreatePin({ open, busy, error, onCancel, onDone }: { open: boolean; busy: boolean; error: string; onCancel: () => void; onDone: (pin: string) => void }) {
+  const [a, setA] = useState('');
+  const [b, setB] = useState('');
+  useEffect(() => {
+    if (open) {
+      setA('');
+      setB('');
+    }
+  }, [open]);
+  if (!open) return null;
+  const mismatch = a.length === 4 && b.length === 4 && a !== b;
+  return (
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="modal stack" role="dialog" aria-modal="true">
+        <h2>Create your 4-digit PIN</h2>
+        <p className="small muted">
+          Choose 4 numbers you will remember. You need this PIN to change your choices later, so nobody else can change them. Don&apos;t share it.
+        </p>
+        <span className="label">PIN</span>
+        <PinInput value={a} onChange={setA} autoFocus />
+        <span className="label">Type it again</span>
+        <PinInput value={b} onChange={setB} />
+        {mismatch && <div className="alert error small">The two PINs are different.</div>}
+        {error && <div className="alert error small">{error}</div>}
+        <div className="row">
+          <button className="btn" onClick={onCancel}>
+            Back
+          </button>
+          <button className="btn primary grow" disabled={a.length !== 4 || a !== b || busy} onClick={() => onDone(a)}>
+            {busy ? 'Saving…' : 'Save PIN and send'}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

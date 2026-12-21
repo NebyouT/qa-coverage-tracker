@@ -137,7 +137,7 @@ export default function StudentFlow() {
             Your report for {sentCount} course{sentCount > 1 ? 's' : ''} was sent to the QA team.
           </p>
         </div>
-        <Link href="/" className="btn block">
+        <Link href="/qa" className="btn block">
           Done
         </Link>
       </Shell>
@@ -405,7 +405,7 @@ function Shell({ children, period }: { children: React.ReactNode; period?: strin
   return (
     <main className="wrap">
       <div className="topbar">
-        <Link href="/" className="brand" style={{ textDecoration: 'none', color: 'inherit' }}>
+        <Link href="/qa" className="brand" style={{ textDecoration: 'none', color: 'inherit' }}>
           <span className="logo">QA</span>
           <span>Student report</span>
         </Link>

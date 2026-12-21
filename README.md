@@ -33,6 +33,23 @@ newest one counts. Once the admin publishes results, the teacher sees the course
 | Import & export | teacher list, courses (course offering or template), past offerings as teaching history; blank templates; allocation export |
 | Settings | allocation round, deadline, standard load (12), allowed overload, lab/tutorial factors (0.67), choices asked, on/off switches for QA and allocation |
 
+**Pages:** `/` is the course-selection start page (mobile first). QA coverage reporting lives at `/qa`
+(`/teacher`, `/student`) and is **switched off** for now — turn it on in Admin → Course allocation → Settings → Parts of
+the system. The admin (`/admin`) is not linked from any page and is hidden from search engines.
+
+**PIN lock and log:** a teacher's first send creates a 4-digit PIN (stored as a salted hash). Seeing or changing the
+choices later needs the PIN; 5 wrong PINs in 15 minutes block that name for a while. Without the PIN ("I forgot my PIN /
+someone else used my name") a new set can be sent as a **request**: it never replaces the PIN-confirmed choices until
+the admin chooses *Use this set* after calling the teacher. Each name may send 3 times per round (Settings); after that
+the page asks them to write in the Telegram group. *Submissions & log* shows every send with time, device and IP, wrong
+PINs and requests, with *Use this set*, *Reject*, *Reset PIN* and *Allow more sends*.
+
+**Excel layouts:** course offerings in the SE layout ("Ins. Name … Sum, Total Load, Over Load") and the IT layout
+("# | Name | (title) | Dep't | … | Sum | G. Total | O. Load | Remark") are both read, including staff with no courses,
+leave status, academic rank ("Name(Assist. Professor)"), each teacher's standard load (O. Load = G. Total − 9 or − 12)
+and extra hours added to the total ("+6"). The allocation export is written in the IT layout with the same formulas;
+re-reading an export of the IT file gives the same totals for every teacher (one hand-typed Sum value in that file excepted).
+
 **Load rules** (from the department's course offering sheet, verified against it):
 course load = lecture h × lecture sections + 0.67 × (lab h × lab sections + tutorial h × tutorial sections);
 teacher total = course loads + Research + Position + HDP + Batch advisor + Project advisor + QA committee;

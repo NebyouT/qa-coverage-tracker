@@ -4,7 +4,7 @@ import { bad, fail, ok, requireAdmin } from '@/lib/http';
 import { clean, courseKey, nameKey } from '@/lib/normalize';
 import { findCourse, findOrCreateTeacher, getSettings, insertCourse, updateCourse } from '@/lib/repo';
 import { assign, getProfile, saveProfile } from '@/lib/allocRepo';
-import { detectCourseSheet, parseCourseSheet, parseTeacherSheet, type OfferingRow } from '@/lib/sheetParse';
+import { detectCourseSheet, parseCourseSheet, parseTeacherSheet, statusFromText, type OfferingRow } from '@/lib/sheetParse';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load((await file.arrayBuffer()) as any);
     // The "How to fill" sheet of our templates holds instructions, not data.
-    const sheetsToRead = wb.worksheets.filter((ws) => !/how to fill|instruction/i.test(ws.name));
+    const sheetsToRead = wb.worksheets.filter((ws) => !/how to fill|instruction|load summary|course choices|not allocated/i.test(ws.name));
     const settings = await getSettings();
     const round = settings.allocation;
     const formDept = clean(form.get('department'));
@@ -79,30 +79,70 @@ export async function POST(req: Request) {
     let teachersTouched = 0;
     const problems: string[] = [];
 
+    // Preview: show what the file contains without saving anything.
+    if (form.get('preview') === '1') {
+      return ok({
+        preview: sheets.map((ws) => {
+          const p = parseCourseSheet(ws, settings.departments);
+          return {
+            sheet: ws.name,
+            format: p.format,
+            academicYear: p.academicYear,
+            semester: p.semester,
+            department: formDept || p.department,
+            courses: p.rows.length,
+            staff: p.staff.map((s) => ({
+              name: s.name,
+              rank: s.rank,
+              courses: s.rows.map((r) => r.title),
+              sums: s.rows.map((r) => r.sum),
+              total: s.total,
+              overload: s.overload,
+              stdLoad: s.stdLoad,
+              extra: s.extra,
+              status: s.statusText,
+              remark: s.remark,
+            })),
+            rows: p.rows.map((r) => ({ ...r })),
+            problems: p.problems,
+          };
+        }),
+      });
+    }
+
     for (const ws of sheets) {
       const p = parseCourseSheet(ws, settings.departments);
       problems.push(...p.problems.map((x) => `${ws.name}: ${x}`));
       const sheetDept = formDept || p.department;
 
       if (kind === 'history') {
-        const byTeacher = new Map<string, OfferingRow[]>();
-        for (const r of p.rows) if (r.instructor) byTeacher.set(r.instructor, [...(byTeacher.get(r.instructor) ?? []), r]);
-        for (const [name, rows] of byTeacher) {
-          const t = await findOrCreateTeacher(name, sheetDept || rows[0].dept, 'import');
+        // Each instructor block (also staff listed without courses, e.g. on leave).
+        for (const s of p.staff) {
+          const t = await findOrCreateTeacher(s.name, sheetDept || s.rows[0]?.dept || '', 'import');
           const prof = (await getProfile(t.id))!;
           const past = new Set(prof.past_courses.split('\n').map((x) => x.trim()).filter(Boolean));
           const keys = new Set([...past].map((x) => courseKey('', x)));
-          for (const r of rows) if (!keys.has(courseKey('', r.title))) past.add(r.title);
-          const first = rows.find((r) => Object.values(r.loads).some((v) => v !== null))?.loads;
+          for (const r of s.rows) if (!keys.has(courseKey('', r.title))) past.add(r.title);
+          // Loads may be written on any of the teacher's rows: add them up.
+          const total = (k: keyof OfferingRow['loads']) => {
+            const v = s.rows.map((r) => r.loads[k]).filter((x): x is number => x !== null);
+            return v.length ? Math.round(v.reduce((a, b) => a + b, 0) * 100) / 100 : null;
+          };
+          const status = statusFromText(s.statusText);
           await saveProfile(t.id, {
             ...prof,
             past_courses: [...past].join('\n'),
-            research: first?.research ?? prof.research,
-            position_load: first?.position ?? prof.position_load,
-            hdp: first?.hdp ?? prof.hdp,
-            batch_advisor: first?.batch ?? prof.batch_advisor,
-            project_advisor: first?.project ?? prof.project_advisor,
-            qa_committee: first?.qa ?? prof.qa_committee,
+            rank: s.rank || prof.rank,
+            research: total('research') ?? prof.research,
+            position_load: total('position') ?? prof.position_load,
+            hdp: total('hdp') ?? prof.hdp,
+            batch_advisor: total('batch') ?? prof.batch_advisor,
+            project_advisor: total('project') ?? prof.project_advisor,
+            qa_committee: total('qa') ?? prof.qa_committee,
+            other_load: s.rows.length ? s.extra : prof.other_load,
+            std_load: s.stdLoad ?? prof.std_load,
+            status: status || prof.status,
+            notes: [s.remark, s.statusText && !status ? s.statusText : ''].filter(Boolean).join(' · ') || prof.notes,
           });
           teachersTouched++;
         }
@@ -152,7 +192,7 @@ export async function POST(req: Request) {
           await updateCourse(eid, {
             ...rest,
             year_of_study: fields.year_of_study,
-            name: rest.name,
+            name: fields.name || rest.name,
             code: keep(fields.code, rest.code),
             batch: keep(fields.batch, rest.batch),
             crhr: keep(fields.crhr, rest.crhr),

@@ -1,5 +1,5 @@
 import { classLabel, courseKey } from './normalize';
-import type { Allocation, AllocationSettings, Course, CourseChoice, CoursePart, TeacherProfile } from './types';
+import type { Allocation, AllocationSettings, ChoiceSubmission, Course, CourseChoice, CoursePart, TeacherProfile } from './types';
 
 /**
  * Course allocation rules, taken from the department's course offering sheet:
@@ -34,26 +34,47 @@ export function courseLoad(c: Course, part: CoursePart, s: LoadSettings) {
 }
 
 export const extraLoad = (t: TeacherProfile) =>
-  r2((t.research || 0) + (t.position_load || 0) + (t.hdp || 0) + (t.batch_advisor || 0) + (t.project_advisor || 0) + (t.qa_committee || 0));
+  r2((t.research || 0) + (t.position_load || 0) + (t.hdp || 0) + (t.batch_advisor || 0) + (t.project_advisor || 0) + (t.qa_committee || 0) + (t.other_load || 0));
+
+/** The teacher's standard load: their own (9 or 12 in the offering sheets) or the one in Settings. */
+export const stdLoad = (t: TeacherProfile, s: Pick<AllocationSettings, 'standardLoad'>) => (t.std_load && t.std_load > 0 ? t.std_load : s.standardLoad);
 
 /** Highest load the automatic allocation may give this teacher. */
-export const loadCap = (t: TeacherProfile, s: AllocationSettings) => (t.max_load && t.max_load > 0 ? t.max_load : s.standardLoad + s.maxOverload);
+export const loadCap = (t: TeacherProfile, s: AllocationSettings) => (t.max_load && t.max_load > 0 ? t.max_load : stdLoad(t, s) + s.maxOverload);
 
 export const partLabel = (p: CoursePart) => (p === 'lecture' ? 'Lecture only' : p === 'lab' ? 'Lab only' : 'Lecture + lab');
 
 /** Latest submission of each teacher in the round (older submissions are kept in the database but not used). */
-export function latestChoices(choices: CourseChoice[]): CourseChoice[] {
-  const latest = new Map<number, string>();
+/**
+ * The set of choices that counts for each teacher:
+ *  1. the newest set the admin accepted, otherwise
+ *  2. the newest set sent with the teacher's PIN.
+ * Requests sent without the PIN (pending) and rejected sets never count until the admin accepts them.
+ * Without submission records (older data) the newest set counts.
+ */
+export function latestChoices(choices: CourseChoice[], submissions?: ChoiceSubmission[]): CourseChoice[] {
+  const meta = new Map((submissions ?? []).map((s) => [s.id, s]));
   const when = new Map<string, number>();
   for (const c of choices) {
     const t = +new Date(c.created_at);
     if (!when.has(c.submission) || t > when.get(c.submission)!) when.set(c.submission, t);
   }
+  const rank = (sub: string) => {
+    const m = meta.get(sub);
+    if (!m) return 1; // older data without a submission record
+    if (m.status === 'accepted') return 2;
+    if (m.status === 'active') return 1;
+    return 0; // pending / rejected
+  };
+  const chosen = new Map<number, string>();
   for (const c of choices) {
-    const cur = latest.get(c.teacher_id);
-    if (!cur || when.get(c.submission)! > when.get(cur)!) latest.set(c.teacher_id, c.submission);
+    if (rank(c.submission) === 0) continue;
+    const cur = chosen.get(c.teacher_id);
+    if (!cur || rank(c.submission) > rank(cur) || (rank(c.submission) === rank(cur) && when.get(c.submission)! > when.get(cur)!)) {
+      chosen.set(c.teacher_id, c.submission);
+    }
   }
-  return choices.filter((c) => latest.get(c.teacher_id) === c.submission).sort((a, b) => a.priority - b.priority);
+  return choices.filter((c) => chosen.get(c.teacher_id) === c.submission).sort((a, b) => a.priority - b.priority);
 }
 
 export const taughtBefore = (t: TeacherProfile, c: Course) => {
@@ -127,6 +148,8 @@ export type TeacherView = {
   extra: number;
   total: number;
   overload: number;
+  /** this teacher's standard load */
+  std: number;
   cap: number;
   submittedAt: string | null;
 };
@@ -149,12 +172,16 @@ export function buildView(args: {
   teachers: TeacherProfile[];
   choices: CourseChoice[];
   allocations: Allocation[];
+  submissions?: ChoiceSubmission[];
 }): AllocationView {
   const s = args.settings;
   const courses = args.courses.filter((c) => c.academic_year === s.academicYear && c.semester === s.semester);
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const teacherById = new Map(args.teachers.map((t) => [t.id, t]));
-  const choices = latestChoices(args.choices.filter((c) => c.academic_year === s.academicYear && c.semester === s.semester && courseById.has(c.course_id)));
+  const choices = latestChoices(
+    args.choices.filter((c) => c.academic_year === s.academicYear && c.semester === s.semester && courseById.has(c.course_id)),
+    args.submissions,
+  );
   const allocations = args.allocations.filter((a) => courseById.has(a.course_id) && teacherById.has(a.teacher_id));
 
   const teacherLoad = new Map<number, number>();
@@ -179,7 +206,8 @@ export function buildView(args: {
       labHours: r2(assigned.reduce((n, a) => n + a.labHours, 0)),
       extra,
       total,
-      overload: r2(total - s.standardLoad),
+      overload: r2(total - stdLoad(t, s)),
+      std: stdLoad(t, s),
       cap: loadCap(t, s),
       submittedAt: mine.length ? mine.map((c) => c.created_at).sort().pop()! : null,
     };
@@ -243,6 +271,7 @@ export function autoAllocate(args: {
   teachers: TeacherProfile[];
   choices: CourseChoice[];
   allocations: Allocation[];
+  submissions?: ChoiceSubmission[];
 }): { proposals: Proposal[]; leftOver: { course: Course; why: string }[] } {
   const s = args.settings;
   const view = buildView(args);

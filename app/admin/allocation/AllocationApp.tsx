@@ -3,10 +3,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/client';
 import { buildView, type AllocationView } from '@/lib/allocation';
-import type { Allocation, Course, CourseChoice, Settings, TeacherProfile } from '@/lib/types';
+import type { Allocation, ChoiceEvent, ChoiceSubmission, Course, CourseChoice, Settings, TeacherProfile } from '@/lib/types';
 import { ErrorBox, Loading } from '@/components/ui';
 import { ByCourse, ByTeacher, Matrix } from './Views';
 import { AllocCourses, AutoAllocate, ImportExport } from './Manage';
+import { SubmissionsLog } from './Log';
 
 export type AllocData = {
   settings: Settings;
@@ -14,6 +15,8 @@ export type AllocData = {
   courses: Course[];
   choices: CourseChoice[];
   allocations: Allocation[];
+  submissions: ChoiceSubmission[];
+  events: ChoiceEvent[];
 };
 
 type Ctx = {
@@ -34,12 +37,13 @@ export const useAlloc = () => {
   return c;
 };
 
-type Tab = 'overview' | 'courses' | 'teachers' | 'matrix' | 'manage' | 'files' | 'settings';
+type Tab = 'overview' | 'courses' | 'teachers' | 'matrix' | 'log' | 'manage' | 'files' | 'settings';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'courses', label: 'By course' },
   { id: 'teachers', label: 'By teacher' },
   { id: 'matrix', label: 'Matrix' },
+  { id: 'log', label: 'Submissions & log' },
   { id: 'manage', label: 'Course list' },
   { id: 'files', label: 'Import & export' },
   { id: 'settings', label: 'Settings' },
@@ -68,7 +72,14 @@ export default function AllocationApp() {
   }, [reload]);
 
   const view = useMemo(
-    () => (data ? buildView({ settings: data.settings.allocation, courses: data.courses, teachers: data.teachers, choices: data.choices, allocations: data.allocations }) : null),
+    () => (data ? buildView({
+            settings: data.settings.allocation,
+            courses: data.courses,
+            teachers: data.teachers,
+            choices: data.choices,
+            allocations: data.allocations,
+            submissions: data.submissions,
+          }) : null),
     [data],
   );
   const toast = useCallback((m: string) => {
@@ -115,6 +126,9 @@ export default function AllocationApp() {
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => ctx.goto(t.id)}>
             {t.label}
             {t.id === 'courses' && view.clashes.length > 0 && <span className="count">{view.clashes.length}</span>}
+            {t.id === 'log' && data.submissions.some((x) => x.status === 'pending') && (
+              <span className="count">{data.submissions.filter((x) => x.status === 'pending').length}</span>
+            )}
             {t.id === 'teachers' && view.teachers.some((x) => x.overload > 0) && (
               <span className="count">{view.teachers.filter((x) => x.overload > 0).length}</span>
             )}
@@ -125,6 +139,7 @@ export default function AllocationApp() {
       {tab === 'courses' && <ByCourse />}
       {tab === 'teachers' && <ByTeacher />}
       {tab === 'matrix' && <Matrix />}
+      {tab === 'log' && <SubmissionsLog />}
       {tab === 'manage' && <AllocCourses />}
       {tab === 'files' && <ImportExport />}
       {tab === 'settings' && <AllocSettings />}
@@ -352,6 +367,10 @@ function AllocSettings() {
             </select>
           </label>
           <label className="field">
+            <span className="label">Telegram group link (shown when someone needs help)</span>
+            <input className="input sm" value={a.telegramLink} placeholder="https://t.me/…" onChange={(e) => setA({ ...a, telegramLink: e.target.value })} />
+          </label>
+          <label className="field">
             <span className="label">Deadline shown to teachers</span>
             <input className="input sm" value={a.deadline} placeholder="e.g. 30 Dec" onChange={(e) => setA({ ...a, deadline: e.target.value })} />
           </label>
@@ -370,6 +389,7 @@ function AllocSettings() {
           {n('labFactor', 'Lab hour factor', '0.01')}
           {n('tutFactor', 'Tutorial hour factor', '0.01')}
           {n('minChoices', 'Ranked choices asked from each teacher')}
+          {n('maxSubmissions', 'Sends allowed per name (first + changes)')}
         </div>
       </div>
       <div className="card stack">

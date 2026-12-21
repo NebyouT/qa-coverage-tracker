@@ -4,6 +4,7 @@ import { clean, int, num } from '@/lib/normalize';
 import { findOrCreateTeacher, getSettings, linkTeacher, listCourses, saveSettings } from '@/lib/repo';
 import { asPart, assign, listAllocations, listChoices, listProfiles, saveProfile } from '@/lib/allocRepo';
 import { DEFAULT_ALLOCATION } from '@/lib/defaults';
+import { listEvents, listSubmissions, logEvent } from '@/lib/pinLock';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,8 +15,14 @@ export async function GET() {
     const settings = await getSettings();
     const a = settings.allocation;
     const courses = await listCourses({ academicYear: a.academicYear, semester: a.semester });
-    const [teachers, choices, allocations] = await Promise.all([listProfiles(), listChoices(a), listAllocations(courses.map((c) => c.id))]);
-    return ok({ settings, teachers, courses, choices, allocations });
+    const [teachers, choices, allocations, submissions, events] = await Promise.all([
+      listProfiles(),
+      listChoices(a),
+      listAllocations(courses.map((c) => c.id)),
+      listSubmissions(a),
+      listEvents(),
+    ]);
+    return ok({ settings, teachers, courses, choices, allocations, submissions, events });
   } catch (e) {
     return fail(e);
   }
@@ -42,6 +49,8 @@ export async function POST(req: Request) {
         n.tutFactor = Math.max(num(n.tutFactor) ?? 0.67, 0);
         n.minChoices = int(n.minChoices, 1, 10) ?? 3;
         n.maxCoursesPerTeacher = int(n.maxCoursesPerTeacher, 0, 20) ?? 0;
+        n.maxSubmissions = int(n.maxSubmissions, 1, 20) ?? 3;
+        n.telegramLink = clean(n.telegramLink).slice(0, 200);
         n.open = !!n.open;
         n.published = !!n.published;
         n.deadline = clean(n.deadline).slice(0, 40);
@@ -102,6 +111,35 @@ export async function POST(req: Request) {
       case 'reopen': {
         const ids = await roundCourseIds(a);
         if (ids.length) await query(`update allocations set status = 'draft' where course_id = any($1::int[])`, [ids]);
+        return ok({ ok: true });
+      }
+      case 'acceptSubmission':
+      case 'rejectSubmission': {
+        // The admin confirms which set is the teacher's (after calling them), or rejects a set.
+        const sid = clean(b.id);
+        const rows = await query<{ teacher_id: number }>(`select teacher_id from choice_submissions where id = $1`, [sid]);
+        if (!rows[0]) bad('Submission not found');
+        const accept = b.action === 'acceptSubmission';
+        if (accept) {
+          await query(
+            `update choice_submissions set status = 'active' where teacher_id = $1 and academic_year = $2 and semester = $3 and status = 'accepted'`,
+            [rows[0].teacher_id, a.academicYear, a.semester],
+          );
+        }
+        await query(`update choice_submissions set status = $2 where id = $1`, [sid, accept ? 'accepted' : 'rejected']);
+        await logEvent(rows[0].teacher_id, accept ? 'admin_accept' : 'admin_reject', `submission ${sid.slice(0, 8)}`);
+        return ok({ ok: true });
+      }
+      case 'resetPin': {
+        const id = int(b.teacherId, 1, 1e9);
+        await query(`update teachers set pin_hash = null, pin_set_at = null where id = $1`, [id]);
+        await logEvent(id, 'admin_reset_pin', 'PIN cleared by admin; the next send sets a new PIN');
+        return ok({ ok: true });
+      }
+      case 'allowMore': {
+        const id = int(b.teacherId, 1, 1e9);
+        await query(`update teachers set limit_reset_at = now() where id = $1`, [id]);
+        await logEvent(id, 'admin_reset_limit', 'admin allowed new sends');
         return ok({ ok: true });
       }
       case 'clearChoices': {

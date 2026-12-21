@@ -3,7 +3,8 @@ import { isAdmin } from '@/lib/auth';
 import AdminApp from './AdminApp';
 import Login from './Login';
 
-export const metadata: Metadata = { title: 'QA Admin · Course Coverage' };
+// Not linked from any page and kept out of search engines.
+export const metadata: Metadata = { title: 'Admin', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
 export default async function Page() {

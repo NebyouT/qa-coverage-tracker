@@ -163,6 +163,48 @@ const MIGRATIONS: Step[][] = [
        unique (course_id, teacher_id, part)
      )`,
   ],
+  // v6: rank / standard load / other load, PIN lock for course selection, submissions and a log; QA switched off once
+  [
+    `alter table teachers
+       add column if not exists rank text not null default '',
+       add column if not exists std_load double precision,
+       add column if not exists other_load double precision not null default 0,
+       add column if not exists pin_hash text,
+       add column if not exists pin_set_at timestamptz,
+       add column if not exists limit_reset_at timestamptz`,
+    `create table if not exists choice_submissions (
+       id text primary key,
+       created_at timestamptz not null default now(),
+       teacher_id int not null references teachers(id) on delete cascade,
+       academic_year text not null,
+       semester text not null,
+       kind text not null default 'pin',
+       status text not null default 'active',
+       device text not null default '',
+       ip text not null default '',
+       user_agent text not null default '',
+       contact text not null default '',
+       reason text not null default ''
+     )`,
+    `create table if not exists choice_events (
+       id serial primary key,
+       created_at timestamptz not null default now(),
+       teacher_id int references teachers(id) on delete cascade,
+       kind text not null,
+       detail text not null default '',
+       device text not null default '',
+       ip text not null default ''
+     )`,
+    `create index if not exists choice_events_teacher on choice_events (teacher_id, created_at)`,
+    // Choices sent before the PIN existed count as normal submissions.
+    `insert into choice_submissions (id, created_at, teacher_id, academic_year, semester, kind, status, device)
+       select submission, min(created_at), teacher_id, academic_year, semester, 'pin', 'active', max(device)
+       from course_choices where submission <> '' group by submission, teacher_id, academic_year, semester
+       on conflict (id) do nothing`,
+    `update settings set value = jsonb_set(value, '{modules,qa}', 'false'::jsonb, true) where key = 'config' and value ? 'modules'`,
+  ],
+  // v7: admin can allow a name more sends
+  [`alter table teachers add column if not exists limit_reset_at timestamptz`],
 ];
 
 const g = globalThis as unknown as { __qaDb?: Promise<QueryFn> };

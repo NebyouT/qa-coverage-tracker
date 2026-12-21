@@ -426,7 +426,7 @@ function TeacherDetail({ t, onClose }: { t: TeacherView | null; onClose: () => v
           <div className="card tight">
             <div className="label">Profile</div>
             <div className="small">
-              {p.department} · {p.degree || 'degree?'} · {p.experience ?? '–'} yr · {p.status}
+              {p.department} · {p.rank ? `${p.rank} · ` : ''}{p.degree || 'degree?'} · {p.experience ?? '–'} yr · {p.status}
             </div>
             {p.specialization && <div className="small muted">{p.specialization}</div>}
             <button className="btn xs" style={{ marginTop: 6 }} onClick={() => setEditing(true)}>
@@ -440,13 +440,13 @@ function TeacherDetail({ t, onClose }: { t: TeacherView | null; onClose: () => v
             </div>
             <div className="small" style={{ color: t.overload > 0 ? 'var(--err)' : 'var(--ok)' }}>
               Over load: {t.overload > 0 ? '+' : ''}
-              {t.overload.toFixed(2)} h (standard {a.standardLoad}, limit {t.cap})
+              {t.overload.toFixed(2)} h (standard {t.std}, limit {t.cap})
             </div>
           </div>
           <div className="card tight">
             <div className="label">Other loads</div>
             <div className="tiny muted">
-              Research {p.research} · Position {p.position_load} · HDP {p.hdp} · Batch adv. {p.batch_advisor} · Project adv. {p.project_advisor} · QA {p.qa_committee}
+              Research {p.research} · Position {p.position_load} · HDP {p.hdp} · Batch adv. {p.batch_advisor} · Project adv. {p.project_advisor} · QA {p.qa_committee} · Other {p.other_load}
             </div>
             <div className="tiny muted">Choices sent: {t.submittedAt ? fmtDate(t.submittedAt) : 'not yet'}</div>
           </div>
@@ -572,6 +572,10 @@ const BLANK: Omit<TeacherProfile, 'id'> = {
   qa_committee: 0,
   max_load: null,
   notes: '',
+  rank: '',
+  std_load: null,
+  other_load: 0,
+  pin_set: false,
 };
 
 export function ProfileEditor({
@@ -621,7 +625,7 @@ export function ProfileEditor({
           <label className="field">
             <span className="label">Status</span>
             <select className="select sm" value={p.status} onChange={(e) => setP({ ...p, status: e.target.value })}>
-              {['Active', 'Part-time', 'Contract', 'Study leave'].map((s) => (
+              {['Active', 'Part-time', 'Contract', 'Requested', 'Study Leave', 'Maternity Leave', 'On Leave'].map((s) => (
                 <option key={s}>{s}</option>
               ))}
             </select>
@@ -638,6 +642,10 @@ export function ProfileEditor({
           </label>
           {numField('experience', 'Years of experience')}
           <label className="field">
+            <span className="label">Academic rank</span>
+            <input className="input sm" value={p.rank} placeholder="e.g. Lecturer, Assist. Professor" onChange={(e) => setP({ ...p, rank: e.target.value })} />
+          </label>
+          <label className="field">
             <span className="label">Specialization / background</span>
             <input className="input sm" value={p.specialization} onChange={(e) => setP({ ...p, specialization: e.target.value })} />
           </label>
@@ -650,6 +658,8 @@ export function ProfileEditor({
           {numField('batch_advisor', 'Batch advisor')}
           {numField('project_advisor', 'Project advisor')}
           {numField('qa_committee', 'QA committee')}
+          {numField('other_load', 'Other load (e.g. masters class)')}
+          {numField('std_load', 'Standard load (9 / 12; empty = Settings)')}
           {numField('max_load', 'Personal max load (optional)')}
         </div>
         <label className="field">

@@ -22,6 +22,8 @@ export type Settings = {
   allocation: AllocationSettings;
   /** Yes/no questions asked for every course (same for teachers and students) */
   questions: Question[];
+  /** Top line of exported offering sheets */
+  institution: string;
   schoolName: string;
   departments: Department[];
   years: number[];
@@ -69,6 +71,43 @@ export type TeacherProfile = Teacher & {
   /** Personal maximum load; empty = standard load + allowed overload */
   max_load: number | null;
   notes: string;
+  /** Academic rank, e.g. "Assist. Professor" */
+  rank: string;
+  /** This teacher's standard load (9 or 12 in the offering sheets); empty = Settings */
+  std_load: number | null;
+  /** Other hours added to the total (e.g. "+6" for masters classes / instructional design) */
+  other_load: number;
+  /** A 4-digit PIN is set for course selection */
+  pin_set: boolean;
+};
+
+/** One sending of course choices. */
+export type ChoiceSubmission = {
+  id: string;
+  created_at: string;
+  teacher_id: number;
+  academic_year: string;
+  semester: string;
+  /** pin: sent with the teacher's PIN · request: sent without it (forgot PIN / someone else used the name) · admin */
+  kind: 'pin' | 'request' | 'admin';
+  /** active: counts · pending: waits for the admin to confirm · accepted: confirmed by the admin · rejected */
+  status: 'active' | 'pending' | 'accepted' | 'rejected';
+  device: string;
+  ip: string;
+  user_agent: string;
+  contact: string;
+  reason: string;
+};
+
+export type ChoiceEvent = {
+  id: number;
+  created_at: string;
+  teacher_id: number;
+  /** first_pin | submit | edit | request | pin_fail | blocked | admin_accept | admin_reject | admin_reset_pin | admin_reset_limit */
+  kind: string;
+  detail: string;
+  device: string;
+  ip: string;
 };
 
 /** lecture + lab + tutorial, or only one part */
@@ -118,6 +157,10 @@ export type AllocationSettings = {
   minChoices: number;
   /** Most courses one teacher gets from automatic allocation (0 = no limit) */
   maxCoursesPerTeacher: number;
+  /** How many times one name may send choices in a round (first + edits + requests) */
+  maxSubmissions: number;
+  /** Link to the Telegram group shown when someone needs help */
+  telegramLink: string;
 };
 
 export type Course = {

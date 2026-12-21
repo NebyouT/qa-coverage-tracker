@@ -401,7 +401,7 @@ function Shell({ children, period }: { children: React.ReactNode; period?: strin
   return (
     <main className="wrap">
       <div className="topbar">
-        <Link href="/" className="brand" style={{ textDecoration: 'none', color: 'inherit' }}>
+        <Link href="/qa" className="brand" style={{ textDecoration: 'none', color: 'inherit' }}>
           <span className="logo">QA</span>
           <span>Teacher report</span>
         </Link>

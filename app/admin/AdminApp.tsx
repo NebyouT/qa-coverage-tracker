@@ -209,8 +209,8 @@ type Module = 'qa' | 'allocation';
 
 /** Admin home: QA coverage reporting and course allocation share the login; the switch is remembered on this device. */
 export default function AdminApp() {
-  const [mod, setMod] = useState<Module>('qa');
-  useEffect(() => setMod(store.get<Module>('qa.adminModule', 'qa')), []);
+  const [mod, setMod] = useState<Module>('allocation');
+  useEffect(() => setMod(store.get<Module>('qa.adminModule', 'allocation')), []);
   const choose = (m: Module) => {
     store.set('qa.adminModule', m);
     setMod(m);

@@ -26,6 +26,10 @@ export function mapProfile(r: any): TeacherProfile {
     qa_committee: n0(r.qa_committee),
     max_load: r.max_load === null || r.max_load === undefined ? null : Number(r.max_load),
     notes: r.notes ?? '',
+    rank: r.rank ?? '',
+    std_load: r.std_load === null || r.std_load === undefined ? null : Number(r.std_load),
+    other_load: n0(r.other_load),
+    pin_set: !!r.pin_hash,
   };
 }
 
@@ -54,7 +58,7 @@ export async function saveProfile(id: number, p: any) {
   await query(
     `update teachers set name = $2, department = $3, active = $4, degree = $5, experience = $6, specialization = $7, status = $8,
        past_courses = $9, research = $10, position_load = $11, hdp = $12, batch_advisor = $13, project_advisor = $14,
-       qa_committee = $15, max_load = $16, notes = $17 where id = $1`,
+       qa_committee = $15, max_load = $16, notes = $17, rank = $18, std_load = $19, other_load = $20 where id = $1`,
     [
       id,
       clean(p.name).slice(0, 80),
@@ -73,6 +77,9 @@ export async function saveProfile(id: number, p: any) {
       num(p.qa_committee) ?? 0,
       num(p.max_load),
       String(p.notes ?? '').slice(0, 1000),
+      clean(p.rank).slice(0, 60),
+      num(p.std_load),
+      num(p.other_load) ?? 0,
     ],
   );
   await query(`update teacher_reports set teacher_name = $2 where teacher_id = $1`, [id, clean(p.name).slice(0, 80)]);

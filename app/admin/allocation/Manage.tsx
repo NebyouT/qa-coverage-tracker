@@ -338,7 +338,14 @@ function ImportCard({ kind, title, text, template, withAssign, onDone }: { kind:
 export function AutoAllocate({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { data, act, toast } = useAlloc();
   const result = useMemo(
-    () => (open ? autoAllocate({ settings: data.settings.allocation, courses: data.courses, teachers: data.teachers, choices: data.choices, allocations: data.allocations }) : null),
+    () => (open ? autoAllocate({
+            settings: data.settings.allocation,
+            courses: data.courses,
+            teachers: data.teachers,
+            choices: data.choices,
+            allocations: data.allocations,
+            submissions: data.submissions,
+          }) : null),
     [open, data],
   );
   const [skip, setSkip] = useState<Set<number>>(new Set());
