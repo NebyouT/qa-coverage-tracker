@@ -146,7 +146,27 @@ export async function POST(req: Request) {
         if (existing) {
           const { id: eid, teacher_ids, ...rest } = existing;
           void teacher_ids;
-          await updateCourse(eid, { ...rest, ...fields, code: fields.code || rest.code, total_chapters: rest.total_chapters, source: rest.source });
+          // Only what the file actually gives replaces the course's values; batch, code, chapters and lab sessions
+          // set in the app (e.g. on the Export tab) are kept when the file leaves them empty.
+          const keep = <T,>(fromFile: T | null | undefined | '', current: T) => (fromFile === null || fromFile === undefined || fromFile === '' ? current : fromFile);
+          await updateCourse(eid, {
+            ...rest,
+            year_of_study: fields.year_of_study,
+            name: rest.name,
+            code: keep(fields.code, rest.code),
+            batch: keep(fields.batch, rest.batch),
+            crhr: keep(fields.crhr, rest.crhr),
+            students: keep(fields.students, rest.students),
+            lec_hours: keep(fields.lec_hours, rest.lec_hours),
+            lab_hours: keep(fields.lab_hours, rest.lab_hours),
+            tut_hours: keep(fields.tut_hours, rest.tut_hours),
+            lec_sections: keep(fields.lec_sections, rest.lec_sections),
+            lab_sections: keep(fields.lab_sections, rest.lab_sections),
+            tut_sections: keep(fields.tut_sections, rest.tut_sections),
+            curriculum_semester: keep(fields.curriculum_semester, rest.curriculum_semester),
+            has_lab: fields.lab_hours === null ? rest.has_lab : fields.has_lab,
+            total_lab_sessions: fields.has_lab ? (rest.total_lab_sessions ?? fields.total_lab_sessions) : fields.lab_hours === null ? rest.total_lab_sessions : null,
+          });
           id = eid;
           updated++;
         } else {
